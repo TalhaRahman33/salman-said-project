@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Blog — Enhanced</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print { .no-print { display:none } }
+    .card-enter { animation: fadeInUp 280ms ease-out }
+    @keyframes fadeInUp { from{opacity:0; transform: translateY(10px)} to{opacity:1; transform: translateY(0)} }
+    input, textarea, select { color: inherit; }
+    /* Scrollable modal */
+    .modal-content { max-height: 80vh; overflow-y: auto; }
+    /* Tag suggestion dropdown */
+    .tag-suggestions { max-height: 200px; overflow-y: auto; }
+  </style>
+</head>
+<body class="h-full bg-gradient-to-br from-pink-50 via-indigo-50 to-sky-50 text-slate-800 transition-colors duration-300" id="bodyRoot">
+  <div class="max-w-4xl mx-auto p-6">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+      <div class="flex items-center gap-3">
+        <div class="h-10 w-10 rounded-2xl bg-indigo-600/10 grid place-items-center text-indigo-700">📝</div>
+        <h1 class="text-3xl font-extrabold tracking-tight text-indigo-700">My Blog</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="toggleTheme()" class="no-print inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" id="themeBtn">🌞 <span class="hidden sm:inline">Light</span></button>
+        <button onclick="openForm()" class="no-print bg-indigo-600 text-white px-4 py-2 rounded-xl shadow hover:bg-indigo-700">+ New Post</button>
+        <button onclick="askClearAll()" class="no-print bg-red-600 text-white px-4 py-2 rounded-xl shadow hover:bg-red-700">Clear All</button>
+      </div>
+    </header>
+
+    <!-- Toolbar -->
+    <div class="no-print flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between mb-6">
+      <div class="flex flex-1 items-center gap-2">
+        <div class="relative flex-1">
+          <input id="searchInput" type="text" placeholder="Search posts…" class="w-full rounded-2xl border border-slate-200 bg-white/70 px-4 py-2 pl-9 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 text-slate-800 placeholder-slate-400 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" oninput="renderPosts()" />
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 opacity-60">🔎</span>
+        </div>
+        <select id="sortSelect" class="rounded-2xl border border-slate-200 bg-white/70 px-3 py-2 shadow-sm focus:outline-none text-slate-800 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100" onchange="renderPosts()">
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+          <option value="likes">Most liked</option>
+        </select>
+      </div>
+      <div id="activeTagFilter" class="flex flex-wrap gap-2"></div>
+    </div>
+
+    <!-- Tag Cloud -->
+    <div id="tagCloud" class="no-print mb-6 flex flex-wrap gap-2"></div>
+
+    <!-- Posts -->
+    <div id="posts" class="space-y-6"></div>
+
+    <!-- Empty state -->
+    <div id="emptyState" class="hidden text-center text-slate-500 dark:text-slate-400">
+      <div class="text-6xl mb-3">🗒️</div>
+      <p>No posts yet. Click <span class="font-semibold">“New Post”</span> to create your first story.</p>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div class="rounded-xl bg-slate-900 text-white px-4 py-2 shadow-xl/50" id="toastMsg"></div>
+  </div>
+
+  <!-- Post Modal -->
+  <div id="modal" class="fixed inset-0 hidden bg-black/40 backdrop-blur-[2px] z-40">
+    <div class="h-full w-full grid place-items-center p-4">
+      <div class="bg-white dark:bg-slate-900 dark:text-slate-100 w-full max-w-xl rounded-2xl shadow-2xl p-6 relative modal-content">
+        <button onclick="closeForm()" class="absolute top-4 right-4 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">✕</button>
+        <h2 id="modalTitle" class="text-2xl font-bold mb-4">New Post</h2>
+        <div class="grid gap-3">
+          <input id="postTitle" placeholder="Title" class="w-full p-3 border rounded-xl border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" />
+          <input id="postCover" placeholder="Cover image URL (optional)" class="w-full p-3 border rounded-xl border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" />
+          <div class="grid gap-2">
+            <label class="text-sm text-slate-600 dark:text-slate-400">or upload a cover image</label>
+            <input id="postCoverFile" type="file" accept="image/*" class="w-full file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-2 file:text-white rounded-xl border border-slate-200 bg-white/70 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" />
+            <img id="coverPreview" alt="Cover preview" class="hidden w-full h-48 object-cover rounded-xl border border-slate-200 dark:border-slate-800" />
+          </div>
+          <div class="relative">
+            <input id="postTags" placeholder="Tags (comma separated, letters only) e.g. design,react" class="w-full p-3 border rounded-xl border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" />
+            <div id="tagSuggestions" class="absolute z-10 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 hidden tag-suggestions"></div>
+          </div>
+          <div class="text-xs text-slate-500 -mb-1 dark:text-slate-400">Supports basic <strong>markdown</strong>: <em>italic</em>, <strong>bold</strong>, <code>code</code>, and links.</div>
+          <textarea id="postContent" placeholder="Write something..." rows="8" class="w-full p-3 border rounded-xl border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500"></textarea>
+          <div class="text-right text-xs text-slate-500 dark:text-slate-400"><span id="charCount">0</span> chars, <span id="wordCount">0</span> words</div>
+          <div id="postPreview" class="hidden prose prose-slate max-w-none dark:prose-invert mt-3"></div>
+        </div>
+        <div class="flex justify-end gap-2 mt-4">
+          <button onclick="previewPost()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">Preview</button>
+          <button onclick="closeForm()" class="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-slate-800 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">Cancel</button>
+          <button id="saveBtn" class="px-4 py-2 rounded-xl bg-green-600 text-white hover:bg-green-700">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div id="confirmModal" class="fixed inset-0 hidden bg-black/40 backdrop-blur-[2px] z-40">
+    <div class="h-full w-full grid place-items-center p-4">
+      <div class="bg-white dark:bg-slate-900 dark:text-slate-100 w-full max-w-md rounded-2xl shadow-2xl p-6 relative">
+        <button onclick="closeConfirm()" class="absolute top-4 right-4 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">✕</button>
+        <h3 class="text-xl font-bold mb-2">Delete post?</h3>
+        <p class="text-slate-600 dark:text-slate-400">This action cannot be undone.</p>
+        <div class="flex justify-end gap-2 mt-6">
+          <button onclick="closeConfirm()" class="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-slate-800 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">Cancel</button>
+          <button id="confirmDeleteBtn" class="px-4 py-2 rounded-xl bg-red-600 text-white hover:bg-red-700">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear All Modal -->
+  <div id="clearAllModal" class="fixed inset-0 hidden bg-black/40 backdrop-blur-[2px] z-40">
+    <div class="h-full w-full grid place-items-center p-4">
+      <div class="bg-white dark:bg-slate-900 dark:text-slate-100 w-full max-w-md rounded-2xl shadow-2xl p-6 relative">
+        <button onclick="closeClearAll()" class="absolute top-4 right-4 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">✕</button>
+        <h3 class="text-xl font-bold mb-2">Clear all posts?</h3>
+        <p class="text-slate-600 dark:text-slate-400">This will delete all posts permanently.</p>
+        <div class="flex justify-end gap-2 mt-6">
+          <button onclick="closeClearAll()" class="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-slate-800 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">Cancel</button>
+          <button id="confirmClearAllBtn" class="px-4 py-2 rounded-xl bg-red-600 text-white hover:bg-red-700">Clear All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== State =====
+    let posts = JSON.parse(localStorage.getItem('blogPosts')) || [];
+    let editId = null;
+    let deleteId = null;
+    let activeTag = null;
+    let uploadedCoverDataUrl = '';
+
+    // ===== Elements =====
+    const postsDiv = document.getElementById('posts');
+    const emptyState = document.getElementById('emptyState');
+    const modal = document.getElementById('modal');
+    const postTitle = document.getElementById('postTitle');
+    const postContent = document.getElementById('postContent');
+    const postCover = document.getElementById('postCover');
+    const postCoverFile = document.getElementById('postCoverFile');
+    const coverPreview = document.getElementById('coverPreview');
+    const postTags = document.getElementById('postTags');
+    const modalTitle = document.getElementById('modalTitle');
+    const saveBtn = document.getElementById('saveBtn');
+    const confirmModal = document.getElementById('confirmModal');
+    const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+    const clearAllModal = document.getElementById('clearAllModal');
+    const confirmClearAllBtn = document.getElementById('confirmClearAllBtn');
+    const searchInput = document.getElementById('searchInput');
+    const sortSelect = document.getElementById('sortSelect');
+    const charCount = document.getElementById('charCount');
+    const wordCount = document.getElementById('wordCount');
+    const activeTagFilter = document.getElementById('activeTagFilter');
+    const tagCloud = document.getElementById('tagCloud');
+    const tagSuggestions = document.getElementById('tagSuggestions');
+    const postPreview = document.getElementById('postPreview');
+
+    // ===== Theme =====
+    const bodyRoot = document.getElementById('bodyRoot');
+    const themeBtn = document.getElementById('themeBtn');
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const storedTheme = localStorage.getItem('theme');
+    if ((storedTheme === 'dark') || (!storedTheme && prefersDark)) {
+      document.documentElement.classList.add('dark');
+      bodyRoot.classList.remove('from-pink-50','via-indigo-50','to-sky-50');
+      bodyRoot.classList.add('from-slate-900','via-slate-900','to-slate-900','text-slate-100');
+      themeBtn.innerHTML = '🌙 <span class="hidden sm:inline">Dark</span>';
+    }
+    function toggleTheme(){
+      document.documentElement.classList.toggle('dark');
+      const dark = document.documentElement.classList.contains('dark');
+      if(dark){
+        localStorage.setItem('theme','dark');
+        bodyRoot.classList.remove('from-pink-50','via-indigo-50','to-sky-50','text-slate-800');
+        bodyRoot.classList.add('from-slate-900','via-slate-900','to-slate-900','text-slate-100');
+        themeBtn.innerHTML = '🌙 <span class="hidden sm:inline">Dark</span>';
+      } else {
+        localStorage.setItem('theme','light');
+        bodyRoot.classList.add('from-pink-50','via-indigo-50','to-sky-50','text-slate-800');
+        bodyRoot.classList.remove('from-slate-900','via-slate-900','to-slate-900','text-slate-100');
+        themeBtn.innerHTML = '🌞 <span class="hidden sm:inline">Light</span>';
+      }
+    }
+
+    // ===== Utils =====
+    function savePosts(){ localStorage.setItem('blogPosts', JSON.stringify(posts)); }
+    function timeAgo(ts){
+      const diff = Date.now() - ts;
+      const s = Math.floor(diff/1000), m=Math.floor(s/60), h=Math.floor(m/60), d=Math.floor(h/24);
+      if(d>0) return d+` day${d>1?'s':''} ago`;
+      if(h>0) return h+` hr${h>1?'s':''} ago`;
+      if(m>0) return m+` min${m>1?'s':''} ago`;
+      return 'just now';
+    }
+    function escapeHTML(str){ return str.replace(/[&<>\"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m])); }
+    function md(str){
+      let s = escapeHTML(str);
+      s = s.replace(/\*\*(.*?)\*\*/g, '<strong>$1<\/strong>');
+      s = s.replace(/\*(.*?)\*/g, '<em>$1<\/em>');
+      s = s.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">$1<\/code>');
+      s = s.replace(/\[(.*?)\]\((https?:[^\s)]+)\)/g, '<a class="text-indigo-600 hover:underline" href="$2" target="_blank" rel="noreferrer">$1<\/a>');
+      return s.replace(/\n/g,'<br/>');
+    }
+    function toast(msg){
+      const t = document.getElementById('toast');
+      const m = document.getElementById('toastMsg');
+      m.textContent = msg; t.classList.remove('hidden');
+      setTimeout(()=> t.classList.add('hidden'), 1600);
+    }
+    function autoResize(){
+      this.style.height='auto'; 
+      this.style.height=this.scrollHeight+'px'; 
+      charCount.textContent = this.value.length;
+      wordCount.textContent = this.value.trim().split(/\s+/).filter(Boolean).length;
+    }
+    postContent.addEventListener('input', autoResize);
+
+    // Cover upload → Data URL + preview
+    postCoverFile.addEventListener('change', (e)=>{
+      const file = e.target.files?.[0];
+      if(!file) { uploadedCoverDataUrl=''; coverPreview.classList.add('hidden'); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        uploadedCoverDataUrl = reader.result;
+        coverPreview.src = uploadedCoverDataUrl;
+        coverPreview.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Tag validation
+    function validateTags(tags){
+      const invalid = tags.some(t => !/^[a-zA-Z]+$/.test(t));
+      if(invalid) toast('Tags must contain only letters');
+      return !invalid;
+    }
+
+    // Tag suggestions
+    function getAllTags(){
+      const tags = new Set();
+      posts.forEach(p => (p.tags||[]).forEach(t => tags.add(t)));
+      return [...tags].sort();
+    }
+    function renderTagSuggestions(){
+      const input = postTags.value.toLowerCase().split(',').pop().trim();
+      if(!input) { tagSuggestions.classList.add('hidden'); return; }
+      const allTags = getAllTags();
+      const matches = allTags.filter(t => t.toLowerCase().startsWith(input));
+      if(!matches.length) { tagSuggestions.classList.add('hidden'); return; }
+      tagSuggestions.innerHTML = matches.map(t => `<button class="block w-full text-left px-3 py-1 hover:bg-indigo-50 dark:hover:bg-indigo-900/30" onclick="addTagSuggestion('${t}')">${t}</button>`).join('');
+      tagSuggestions.classList.remove('hidden');
+    }
+    postTags.addEventListener('input', renderTagSuggestions);
+    function addTagSuggestion(tag){
+      const tags = postTags.value.split(',').map(t => t.trim()).filter(Boolean);
+      tags.pop(); // Remove partial input
+      tags.push(tag);
+      postTags.value = tags.join(', ') + ', ';
+      tagSuggestions.classList.add('hidden');
+      postTags.focus();
+    }
+
+    // Tag cloud
+    function renderTagCloud(){
+      const tags = getAllTags();
+      const tagCounts = {};
+      posts.forEach(p => (p.tags||[]).forEach(t => tagCounts[t] = (tagCounts[t] || 0) + 1));
+      tagCloud.innerHTML = tags.map(t => {
+        const size = Math.min(16 + tagCounts[t] * 2, 24);
+        return `<button style="font-size: ${size}px" class="px-2 py-1 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" onclick="setTag('${t}')">#${t} (${tagCounts[t]})</button>`;
+      }).join(' ');
+    }
+
+    // ===== Render Tags Filter =====
+    function renderActiveTag(){
+      activeTagFilter.innerHTML = '';
+      if(activeTag){
+        const btn = document.createElement('button');
+        btn.className = 'inline-flex items-center gap-2 bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full dark:bg-indigo-900/40 dark:text-indigo-200';
+        btn.innerHTML = `Tag: <strong>${activeTag}</strong> ✕`;
+        btn.onclick = ()=>{ activeTag=null; renderPosts(); };
+        activeTagFilter.appendChild(btn);
+      }
+    }
+
+    // ===== Render Posts =====
+    function renderPosts(){
+      renderActiveTag();
+      renderTagCloud();
+      let list = [...posts];
+      const q = (searchInput?.value || '').toLowerCase();
+      if(q){ list = list.filter(p => p.title.toLowerCase().includes(q) || p.content.toLowerCase().includes(q) || (p.tags||[]).some(t=>t.toLowerCase().includes(q))); }
+      if(activeTag){ list = list.filter(p => (p.tags||[]).includes(activeTag)); }
+      const sort = sortSelect?.value || 'newest';
+      if(sort==='newest') list.sort((a,b)=>b.createdAt-a.createdAt);
+      if(sort==='oldest') list.sort((a,b)=>a.createdAt-b.createdAt);
+      if(sort==='likes') list.sort((a,b)=>b.likes-a.likes);
+
+      postsDiv.innerHTML = '';
+      if(list.length===0){ emptyState.classList.remove('hidden'); return; } else { emptyState.classList.add('hidden'); }
+
+      list.forEach(p=>{
+        const tagChips = (p.tags||[]).map(t=>`<button class="text-xs px-2 py-1 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" onclick="setTag('${t}')">#${t}</button>`).join(' ');
+        const coverSrc = p.cover ? escapeHTML(p.cover) : '';
+        const cover = coverSrc ? `<img src="${coverSrc}" alt="cover" class="w-full h-56 object-cover rounded-xl mb-3">` : '';
+        const html = `
+          <article id="post-${p.id}" class="card-enter bg-white/80 dark:bg-slate-900/80 backdrop-blur rounded-2xl shadow p-4 sm:p-5">
+            ${cover}
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="text-2xl font-bold mb-1 text-slate-800 dark:text-slate-100">${escapeHTML(p.title)}</h3>
+                <div class="text-xs text-slate-500 dark:text-slate-400">${timeAgo(p.createdAt)} · ${p.likes} likes</div>
+              </div>
+              <div class="flex gap-2">
+                <button class="rounded-xl px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-200" onclick="editPost(${p.id})">✏️ Edit</button>
+                <button class="rounded-xl px-3 py-1 bg-red-50 hover:bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-200" onclick="askDelete(${p.id})">🗑️ Delete</button>
+              </div>
+            </div>
+            ${p.tags?.length? `<div class="mt-2 flex flex-wrap gap-2">${tagChips}</div>`:''}
+            <div class="prose prose-slate max-w-none dark:prose-invert mt-3">${md(p.content)}</div>
+            <div class="mt-4 flex items-center gap-2">
+              <button onclick="likePost(${p.id})" class="rounded-xl bg-pink-100 dark:bg-pink-900/40 px-3 py-1">❤️ Like</button>
+              <button onclick="copyPostLink(${p.id})" class="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1">🔗 Copy link</button>
+              <button onclick="printPost(${p.id})" class="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1">🖨️ Print</button>
+            </div>
+            <div class="mt-6">
+              <h4 class="font-semibold mb-3">Comments</h4>
+              <div id="comments-${p.id}" class="space-y-3">
+                ${p.comments.map(c=>commentTemplate(p.id, c)).join('')}
+              </div>
+              <div class="mt-3 flex items-center gap-2">
+                <input id="commentName-${p.id}" class="flex-[0.4] border p-2 rounded-xl border-slate-200 text-slate-800 placeholder-slate-400 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" placeholder="Your name" />
+                <input id="commentInput-${p.id}" class="flex-1 border p-2 rounded-xl border-slate-200 text-slate-800 placeholder-slate-400 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" placeholder="Write a comment… supports *markdown*" />
+                <button onclick="addComment(${p.id})" class="bg-indigo-600 text-white px-3 py-2 rounded-xl">Post</button>
+              </div>
+            </div>
+          </article>`;
+        const wrap = document.createElement('div');
+        wrap.innerHTML = html; postsDiv.appendChild(wrap);
+      });
+    }
+
+    function commentTemplate(postId, c){
+      const initials = (c.author||'??').trim().split(/\s+/).slice(0,2).map(s=>s[0]?.toUpperCase()||'').join('');
+      return `<div class="flex gap-3">
+        <div class="h-9 w-9 shrink-0 rounded-full bg-indigo-600 text-white grid place-items-center">${initials||'👤'}</div>
+        <div class="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-800 p-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm"><span class="font-semibold">${escapeHTML(c.author||'Anonymous')}</span> · <span class="text-slate-500">${timeAgo(c.createdAt)}</span></div>
+            <div class="flex items-center gap-2 text-sm">
+              <button onclick="likeComment(${postId}, ${c.id})" class="px-2 py-0.5 rounded bg-pink-100 dark:bg-pink-900/40">❤️ ${c.likes||0}</button>
+              <button onclick="deleteComment(${postId}, ${c.id})" class="px-2 py-0.5 rounded bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300">Delete</button>
+            </div>
+          </div>
+          <div class="mt-1 text-sm leading-relaxed">${md(c.text)}</div>
+        </div>
+      </div>`;
+    }
+
+    // ===== Modal Controls =====
+    function openForm(edit=false){
+      modal.classList.remove('hidden');
+      uploadedCoverDataUrl = '';
+      coverPreview.src = '';
+      coverPreview.classList.add('hidden');
+      postCoverFile.value = '';
+      postPreview.classList.add('hidden');
+      tagSuggestions.classList.add('hidden');
+      if(edit){
+        modalTitle.textContent = 'Edit Post';
+        saveBtn.onclick = updatePost;
+      } else {
+        modalTitle.textContent = 'New Post';
+        postTitle.value = '';
+        postContent.value = '';
+        postCover.value = '';
+        postTags.value = '';
+        charCount.textContent = '0';
+        wordCount.textContent = '0';
+        saveBtn.onclick = addPost;
+      }
+      setTimeout(()=> postTitle.focus(), 0);
+    }
+    function closeForm(){ modal.classList.add('hidden'); postPreview.classList.add('hidden'); tagSuggestions.classList.add('hidden'); }
+
+    // Post preview
+    function previewPost(){
+      const content = postContent.value.trim();
+      if(!content) { toast('No content to preview'); return; }
+      postPreview.innerHTML = md(content);
+      postPreview.classList.remove('hidden');
+    }
+
+    // ===== CRUD =====
+    function resolveCover(){
+      const fromUpload = uploadedCoverDataUrl?.trim();
+      const fromUrl = postCover.value.trim();
+      return fromUpload || fromUrl || '';
+    }
+
+    function addPost(){
+      const title = postTitle.value.trim();
+      const content = postContent.value.trim();
+      const tagArr = postTags.value.split(',').map(t=>t.trim()).filter(Boolean);
+      if(!title || !content){ toast('Title & content required'); return; }
+      if(!validateTags(tagArr)) return;
+      posts.push({
+        id: Date.now(),
+        title,
+        content,
+        likes: 0,
+        comments: [],
+        createdAt: Date.now(),
+        cover: resolveCover(),
+        tags: tagArr
+      });
+      savePosts(); renderPosts(); closeForm(); toast('Post created');
+    }
+
+    function editPost(id){
+      const post = posts.find(p=>p.id===id);
+      editId = id;
+      postTitle.value = post.title;
+      postContent.value = post.content;
+      postCover.value = post.cover?.startsWith('data:') ? '' : (post.cover || '');
+      uploadedCoverDataUrl = post.cover?.startsWith('data:') ? post.cover : '';
+      if(uploadedCoverDataUrl || postCover.value){
+        coverPreview.src = uploadedCoverDataUrl || postCover.value;
+        coverPreview.classList.remove('hidden');
+      } else {
+        coverPreview.classList.add('hidden');
+      }
+      postTags.value = (post.tags||[]).join(', ');
+      charCount.textContent = post.content.length;
+      wordCount.textContent = post.content.trim().split(/\s+/).filter(Boolean).length;
+      openForm(true);
+    }
+
+    function updatePost(){
+      const title = postTitle.value.trim();
+      const content = postContent.value.trim();
+      const tagArr = postTags.value.split(',').map(t=>t.trim()).filter(Boolean);
+      const cover = resolveCover();
+      if(!title || !content){ toast('Title & content required'); return; }
+      if(!validateTags(tagArr)) return;
+      posts = posts.map(p=>p.id===editId?{...p,title,content,cover,tags:tagArr, updatedAt: Date.now()}:p);
+      savePosts(); renderPosts(); closeForm(); toast('Post updated');
+    }
+
+    function askDelete(id){ deleteId = id; confirmModal.classList.remove('hidden'); }
+    function closeConfirm(){ confirmModal.classList.add('hidden'); deleteId=null; }
+    confirmDeleteBtn.onclick = ()=>{ if(deleteId){ deletePost(deleteId); closeConfirm(); }}
+
+    function deletePost(id){
+      posts = posts.filter(p=>p.id!==id);
+      savePosts(); renderPosts(); toast('Post deleted');
+    }
+
+    function askClearAll(){ clearAllModal.classList.remove('hidden'); }
+    function closeClearAll(){ clearAllModal.classList.add('hidden'); }
+    confirmClearAllBtn.onclick = () => {
+      posts = [];
+      savePosts(); renderPosts(); closeClearAll(); toast('All posts cleared');
+    }
+
+    function likePost(id){
+      posts = posts.map(p=>p.id===id?{...p,likes:(p.likes||0)+1}:p);
+      savePosts(); renderPosts();
+    }
+
+    function copyPostLink(id){
+      const url = location.href.split('#')[0] + '#post-'+id;
+      navigator.clipboard?.writeText(url);
+      toast('Link copied');
+    }
+
+    function printPost(id){
+      location.hash = 'post-'+id; window.print();
+    }
+
+    function setTag(t){ activeTag = t; renderPosts(); }
+
+    // ===== Comments =====
+    function addComment(id){
+      const nameEl = document.getElementById(`commentName-${id}`);
+      const input = document.getElementById(`commentInput-${id}`);
+      const author = (nameEl.value || 'Anonymous').trim();
+      const text = input.value.trim();
+      if(!text) return;
+      posts = posts.map(p=> p.id===id ? {...p, comments:[...(p.comments||[]), {id:Date.now(), text, author, createdAt: Date.now(), likes:0}]} : p);
+      savePosts(); renderPosts();
+      toast('Comment added');
+    }
+    function likeComment(postId, commentId){
+      posts = posts.map(p=>{
+        if(p.id!==postId) return p;
+        const comments = (p.comments||[]).map(c=> c.id===commentId? {...c, likes:(c.likes||0)+1 }: c);
+        return {...p, comments};
+      });
+      savePosts(); renderPosts();
+    }
+    function deleteComment(postId, commentId){
+      posts = posts.map(p=>{
+        if(p.id!==postId) return p;
+        const comments = (p.comments||[]).filter(c=> c.id!==commentId);
+        return {...p, comments};
+      });
+      savePosts(); renderPosts(); toast('Comment deleted');
+    }
+
+    // ===== Init =====
+    renderPosts();
+  </script>
+</body>
+</html>
